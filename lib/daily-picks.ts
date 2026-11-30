@@ -3,7 +3,7 @@
  * Zestaw może się aktualizować (nowe kursy, linie) aż do rozpoczęcia pierwszego meczu z tego zestawu —
  * wtedy zostaje zamrożony i już się nie zmienia. Wyniki liczone są później z protokołów ESPN (na żywo i po meczu).
  */
-import { buildDailyCoupons, couponCandidates } from "./coupons";
+import { buildDailyCoupons, COUPON_TARGETS, couponCandidates, couponStake } from "./coupons";
 import { getDb } from "./db";
 import type { BetEval } from "./engine";
 
@@ -62,6 +62,14 @@ export function pickTopBets(bets: BetEval[], n = 5): BetEval[] {
   return out;
 }
 
+/** Stawka bazowa rodzaju zestawu; starsze rodzaje jak ich obecne odpowiedniki (bezpieczny → Pewniaczek, średni → Złoty, odważny → Petarda). */
+export function baseStakeOf(kind: string): number {
+  const alias: Record<string, string> = { "kupon-bezpieczny": "pewniaczek", "kupon-sredni": "zloty", "kupon-odwazny": "petarda" };
+  const key = alias[kind] ?? kind.replace("kupon-", "");
+  const t = COUPON_TARGETS.find((x) => x.key === key);
+  return t ? t.baseStake : /extra/.test(kind) ? 0.6 * 3 : 1;
+}
+
 /** Lżejsza kopia zakładu do archiwum (bez listy alternatywnych linii). */
 const slim = (b: BetEval): BetEval => ({ ...b, alternatives: undefined });
 const firstTip = (legs: BetEval[]) => Math.min(...legs.map((l) => Date.parse(l.tipoff)));
@@ -109,7 +117,12 @@ export function listDailySets(limitDays = 14): DailySet[] {
   const rows = getDb()
     .prepare("SELECT * FROM daily_sets WHERE day IN (SELECT DISTINCT day FROM daily_sets ORDER BY day DESC LIMIT ?) ORDER BY day DESC")
     .all(limitDays) as unknown as { day: string; kind: SetKind; created_at: number; updated_at: number; locked_at: number | null; legs: string; stake: number | null }[];
-  return rows.map((r) => ({ day: r.day, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at, lockedAt: r.locked_at, legs: JSON.parse(r.legs), stake: r.stake ?? 1 }));
+  return rows.map((r) => {
+    const legs = JSON.parse(r.legs) as BetEval[];
+    // starsze zestawy (bez zapisanej stawki): stawka liczona tak jak dziś — bazowa typu × przewaga z chwili zapisu kuponu
+    const stake = r.stake ?? (r.kind === "typy" ? 1 : couponStake(legs.reduce((a, l) => a * l.modelProb, 1), legs.reduce((a, l) => a * (l.priceRaw ?? l.price), 1), baseStakeOf(r.kind)));
+    return { day: r.day, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at, lockedAt: r.locked_at, legs, stake };
+  });
 }
 
 /** Zapis zakładu sprzed meczu (do „Pełnej analizy” po rozpoczęciu meczu). */

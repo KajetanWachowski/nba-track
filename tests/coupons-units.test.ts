@@ -32,3 +32,15 @@ describe("kupony w jednostkach", () => {
     for (const c of set) expect(c.ev).toBeGreaterThan(0);
   });
 });
+
+import { baseStakeOf } from "@/lib/daily-picks";
+describe("stawki starszych kuponów (bez zapisanej stawki)", () => {
+  it("rodzaje mapowane na obecne odpowiedniki", () => {
+    expect(baseStakeOf("kupon-pewniaczek")).toBe(5);
+    expect(baseStakeOf("kupon-bezpieczny")).toBe(5);
+    expect(baseStakeOf("kupon-zloty")).toBe(3);
+    expect(baseStakeOf("kupon-sredni")).toBe(3);
+    expect(baseStakeOf("kupon-petarda")).toBe(1.5);
+    expect(baseStakeOf("kupon-odwazny")).toBe(1.5);
+  });
+});
