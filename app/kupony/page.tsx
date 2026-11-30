@@ -14,9 +14,9 @@ const pc = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 const SHORT: Record<string, { label: string; cls: string }> = {
   najlepsze: { label: "najlepszy", cls: "text-pos" }, dobre: { label: "dobry", cls: "text-pos" }, obserwuj: { label: "obserwuj", cls: "text-warn" }, odrzucone: { label: "odrzucony", cls: "text-neg" },
 };
-const TONE = { pewniaczek: "border-pos", zloty: "border-warn", petarda: "border-neg" } as Record<string, string>;
-const BADGE = { pewniaczek: "bg-pos-soft text-pos", zloty: "bg-warn-soft text-warn", petarda: "bg-neg-soft text-neg" } as Record<string, string>;
-const ICON = { pewniaczek: "🛡️", zloty: "🥇", petarda: "🧨" } as Record<string, string>;
+const TONE = { pewniaczek: "border-pos", zloty: "border-warn", petarda: "border-neg", extra: "border-accent" } as Record<string, string>;
+const BADGE = { pewniaczek: "bg-pos-soft text-pos", zloty: "bg-warn-soft text-warn", petarda: "bg-neg-soft text-neg", extra: "bg-surface-2 text-accent" } as Record<string, string>;
+const ICON = { pewniaczek: "🛡️", zloty: "🥇", petarda: "🧨", extra: "➕" } as Record<string, string>;
 
 export default async function CouponsPage({ searchParams }: { searchParams: Promise<{ zrodlo?: string }> }) {
   const sp = await searchParams;
@@ -40,8 +40,9 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
         <a href="#wyniki" className="rounded-lg border border-line px-3 py-1.5 font-semibold text-ink-2 hover:text-ink">Wyniki</a>
       </div>
       <p className="mb-5 max-w-3xl text-sm text-ink-2">
-        Kupony składamy z <b>2–3 typów z różnych meczów</b> — tak, żeby wchodziły jak najczęściej przy danym kursie. W testach na rozegranych meczach
-        mniej nóg i unikanie bardzo niskich kursów dawały wyraźnie lepszą trafialność. Po rozpoczęciu meczu kupon jest zamrożony, a wynik widać niżej w sekcji „Wyniki”.
+        Cel: jak najwięcej jednostek na plusie. Kupon powstaje tylko wtedy, gdy według modelu ma <b>dodatnie EV</b> — przy słabej ofercie kuponu nie ma
+        (lepiej nie grać na siłę). Nogi są z <b>różnych meczów i u jednego bukmachera</b>. Stawka rośnie z przewagą: Pewniaczek (kurs od 3) ok. 5 j.,
+        Złoty środek ok. 3 j., Petarda z value ok. 1,5 j.; przy bardzo dobrej ofercie dochodzą kupony dodatkowe. Po rozpoczęciu meczu kupon jest zamrożony.
       </p>
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         <Link href="/kupony" className={`rounded-lg border border-line px-3 py-1.5 font-semibold ${wantPl ? "bg-surface-2 text-ink" : "text-ink-3"}`}>Tylko polscy bukmacherzy</Link>
@@ -76,10 +77,10 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
 
       <h2 id="kupony" className="mb-3 scroll-mt-4 text-lg font-black">Kupony dnia</h2>
       {coupons.length === 0 ? (
-        <Notice tone="neutral">Dziś model nie znalazł wystarczająco wielu solidnych zakładów z różnych meczów, żeby złożyć kupon. To też jest odpowiedź — lepiej nie grać na siłę.</Notice>
+        <Notice tone="neutral">Dziś model nie znalazł kombinacji z dodatnim EV z różnych meczów u jednego bukmachera. To też jest odpowiedź — lepiej nie grać na siłę.</Notice>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
-          {coupons.map((c) => <CouponCard key={c.target.key} c={c} logo={logo} />)}
+          {coupons.map((c) => <CouponCard key={c.kind} c={c} logo={logo} />)}
         </div>
       )}
 
@@ -93,7 +94,7 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
           <summary className="cursor-pointer text-base font-black">Jak takie kupony wypadały w teście na starszych meczach?</summary>
           <p className="mt-1 text-xs text-ink-3">
             Test na {hist.days} dniach z części testowej backtestu (dni, na których model nie był dopasowywany), po kursach otwarcia DraftKings, tymi samymi regułami.
-            Stawka 1 jednostka na kupon. Nogi: {hist.legs.won}/{hist.legs.n} trafionych ({hist.legs.n ? pc(hist.legs.won / hist.legs.n, 1) : "—"}).
+            Stawki w jednostkach jak dziś (Pewniaczek ~5 j., Złoty ~3 j., Petarda ~1,5 j.). Nogi: {hist.legs.won}/{hist.legs.n} trafionych ({hist.legs.n ? pc(hist.legs.won / hist.legs.n, 1) : "—"}).
           </p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
@@ -123,12 +124,14 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
 }
 
 function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | undefined }) {
+  const extra = c.kind.startsWith("kupon-extra");
+  const key = extra ? "extra" : c.target.key;
   return (
-    <article className={`overflow-hidden rounded-2xl border-2 bg-surface ${TONE[c.target.key] ?? "border-line"}`}>
+    <article className={`overflow-hidden rounded-2xl border-2 bg-surface ${TONE[key] ?? "border-line"}`}>
       <div className="flex items-start justify-between gap-2 p-4 pb-3">
         <div>
-          <span className={`whitespace-nowrap rounded-md px-2 py-1 text-sm font-black ${BADGE[c.target.key] ?? ""}`}>{ICON[c.target.key] ?? ""} {c.target.title}</span>
-          <div className="mt-1.5 text-xs text-ink-3">{c.target.blurb}</div>
+          <span className={`whitespace-nowrap rounded-md px-2 py-1 text-sm font-black ${BADGE[key] ?? ""}`}>{ICON[key] ?? ""} {extra ? `Kupon dodatkowy (${c.target.title})` : c.target.title}</span>
+          <div className="mt-1.5 text-xs text-ink-3">{extra ? "dodatkowa okazja z dobrej oferty" : c.target.blurb} · {c.legs[0]?.book}</div>
         </div>
         <div className="text-right">
           <div className="num text-3xl font-black">{c.odds.toFixed(2)}</div>
@@ -151,7 +154,11 @@ function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | u
           </li>
         ))}
       </ol>
-      {!c.allPlayable && <p className="px-4 py-3 text-[11px] text-warn">* kurs DraftKings tylko orientacyjnie — sprawdź kurs w Superbet przed zagraniem.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
+        <span className="text-ink-2">wejdzie z szansą <b className="text-ink">{pc(c.prob)}</b> · EV <b className={c.ev >= 0 ? "text-pos" : "text-neg"}>{c.ev >= 0 ? "+" : ""}{pc(c.ev, 1)}</b></span>
+        <span className="rounded-md bg-surface-2 px-2 py-1 font-black text-warn">stawka {c.stake} j. → wygrana {(c.stake * c.odds).toFixed(1)} j.</span>
+      </div>
+      {!c.allPlayable && <p className="px-4 pb-3 text-[11px] text-warn">* kurs DraftKings tylko orientacyjnie — sprawdź kurs w Superbet przed zagraniem.</p>}
     </article>
   );
 }

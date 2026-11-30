@@ -10,16 +10,18 @@ import type { BetEval } from "./engine";
 export type SetKind = "typy" | `kupon-${string}`;
 export const SET_TITLE: Record<string, string> = {
   typy: "Typy dnia",
-  "kupon-pewniaczek": "Pewniaczek (~3)",
-  "kupon-zloty": "Złoty środek (~4)",
-  "kupon-petarda": "Petarda (~5)",
+  "kupon-pewniaczek": "Pewniaczek",
+  "kupon-zloty": "Złoty środek",
+  "kupon-petarda": "Petarda (value)",
+  "kupon-extra1": "Kupon dodatkowy",
+  "kupon-extra2": "Kupon dodatkowy 2",
   // starsze zestawy w archiwum
   "kupon-bezpieczny": "Kupon bezpieczniejszy (2,5–4)",
   "kupon-sredni": "Kupon średni (6–8)",
   "kupon-odwazny": "Kupon odważny (~10)",
 };
 /** zestawy zapisywane od teraz */
-export const SET_ORDER: SetKind[] = ["typy", "kupon-pewniaczek", "kupon-zloty", "kupon-petarda"];
+export const SET_ORDER: SetKind[] = ["typy", "kupon-pewniaczek", "kupon-zloty", "kupon-petarda", "kupon-extra1", "kupon-extra2"];
 /** kolejność wyświetlania (także starsze rodzaje) */
 export const SET_DISPLAY: string[] = [...SET_ORDER, "kupon-bezpieczny", "kupon-sredni", "kupon-odwazny"];
 
@@ -30,6 +32,8 @@ export interface DailySet {
   updatedAt: number;
   lockedAt: number | null;
   legs: BetEval[];
+  /** stawka w jednostkach (starsze zestawy: 1 j.) */
+  stake: number;
 }
 
 function ensureTable() {
@@ -38,6 +42,8 @@ function ensureTable() {
     legs TEXT NOT NULL, PRIMARY KEY (day, kind))`);
   // „Kupon bezpieczniejszy” został zastąpiony przez „Pewniaczka” — jego historia liczy się do Pewniaczka
   getDb().exec(`UPDATE OR IGNORE daily_sets SET kind = 'kupon-pewniaczek' WHERE kind = 'kupon-bezpieczny'`);
+  const cols = getDb().prepare("PRAGMA table_info(daily_sets)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "stake")) getDb().exec("ALTER TABLE daily_sets ADD COLUMN stake REAL");
 }
 
 /** Najlepsze typy dnia: „Najlepsze”/„Dobre”, potem najwyższa szansa (≥ 60%, kurs ≥ 1.50); jeden typ na zawodnika, maks. 5. */
@@ -66,12 +72,17 @@ export function recordDailyPicks(day: string, bets: BetEval[], now = Date.now())
   const wantPl = couponCandidates(bets, { onlyPlayable: true }).length >= 2;
   const coupons = buildDailyCoupons(bets, wantPl);
   const fresh: Partial<Record<SetKind, BetEval[]>> = { typy: pickTopBets(bets) };
-  for (const c of coupons) fresh[`kupon-${c.target.key}` as SetKind] = c.legs;
+  const stakes: Partial<Record<SetKind, number>> = {};
+  for (const c of coupons) {
+    fresh[c.kind as SetKind] = c.legs;
+    stakes[c.kind as SetKind] = c.stake;
+  }
 
   const get = db.prepare("SELECT * FROM daily_sets WHERE day = ? AND kind = ?");
   const lock = db.prepare("UPDATE daily_sets SET locked_at = ? WHERE day = ? AND kind = ?");
-  const up = db.prepare(`INSERT INTO daily_sets(day, kind, created_at, updated_at, locked_at, legs) VALUES(?,?,?,?,NULL,?)
-    ON CONFLICT(day, kind) DO UPDATE SET updated_at = excluded.updated_at, legs = excluded.legs`);
+  const up = db.prepare(`INSERT INTO daily_sets(day, kind, created_at, updated_at, locked_at, legs, stake) VALUES(?,?,?,?,NULL,?,?)
+    ON CONFLICT(day, kind) DO UPDATE SET updated_at = excluded.updated_at, legs = excluded.legs, stake = excluded.stake`);
+  const del = db.prepare("DELETE FROM daily_sets WHERE day = ? AND kind = ? AND locked_at IS NULL");
   for (const kind of SET_ORDER) {
     const cur = get.get(day, kind) as { locked_at: number | null; legs: string } | undefined;
     if (cur?.locked_at) continue;
@@ -83,8 +94,13 @@ export function recordDailyPicks(day: string, bets: BetEval[], now = Date.now())
       }
     }
     const legs = fresh[kind];
-    if (!legs?.length || firstTip(legs) <= now) continue;
-    up.run(day, kind, now, now, JSON.stringify(legs.map(slim)));
+    if (!legs?.length) {
+      // oferta się zmieniła i kupon nie ma już dodatniego EV — usuwamy niezamrożony (nie gramy na siłę)
+      if (cur && kind !== "typy") del.run(day, kind);
+      continue;
+    }
+    if (firstTip(legs) <= now) continue;
+    up.run(day, kind, now, now, JSON.stringify(legs.map(slim)), stakes[kind] ?? (kind === "typy" ? 1 : null));
   }
 }
 
@@ -92,8 +108,8 @@ export function listDailySets(limitDays = 14): DailySet[] {
   ensureTable();
   const rows = getDb()
     .prepare("SELECT * FROM daily_sets WHERE day IN (SELECT DISTINCT day FROM daily_sets ORDER BY day DESC LIMIT ?) ORDER BY day DESC")
-    .all(limitDays) as unknown as { day: string; kind: SetKind; created_at: number; updated_at: number; locked_at: number | null; legs: string }[];
-  return rows.map((r) => ({ day: r.day, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at, lockedAt: r.locked_at, legs: JSON.parse(r.legs) }));
+    .all(limitDays) as unknown as { day: string; kind: SetKind; created_at: number; updated_at: number; locked_at: number | null; legs: string; stake: number | null }[];
+  return rows.map((r) => ({ day: r.day, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at, lockedAt: r.locked_at, legs: JSON.parse(r.legs), stake: r.stake ?? 1 }));
 }
 
 /** Zapis zakładu sprzed meczu (do „Pełnej analizy” po rozpoczęciu meczu). */

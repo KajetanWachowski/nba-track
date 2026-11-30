@@ -26,6 +26,9 @@ export interface SetResult {
   odds: number; // kurs łączny (bez nóg ze zwrotem)
   prob: number;
   locked: boolean;
+  /** stawka w jednostkach i wynik (null = w toku) */
+  stake: number;
+  profit: number | null;
 }
 
 /** Status meczu z ESPN po polsku, np. „End of 3rd” → „Koniec 3. kwarty”, „5:12 - 4th” → „4. kwarta 5:12”. */
@@ -129,6 +132,11 @@ export async function dailyResults(limitDays = 14): Promise<SetResult[]> {
       odds: active.reduce((a, l) => a * l.bet.price, 1),
       prob: active.reduce((a, l) => a * l.bet.modelProb, 1),
       locked: !!set.lockedAt || (set.legs.length > 0 && Math.min(...set.legs.map((l) => Date.parse(l.tipoff))) <= Date.now()),
+      stake: set.stake,
+      profit: set.kind === "typy" ? null
+        : status === "nie-weszlo" ? -set.stake
+        : status === "weszlo" && legs.every((l) => l.gameState === "post" || l.status === "zwrot") ? set.stake * (active.reduce((a, l) => a * l.bet.price, 1) - 1)
+        : status === "zwrot" ? 0 : null,
     });
   }
   return out.sort((a, b) => (a.set.day === b.set.day ? SET_DISPLAY.indexOf(a.set.kind) - SET_DISPLAY.indexOf(b.set.kind) : a.set.day < b.set.day ? 1 : -1));
@@ -150,7 +158,8 @@ export function summarize(results: SetResult[]) {
     if (r.status === "weszlo" && r.legs.some((l) => l.gameState !== "post")) continue;
     const a = by.get(r.set.kind) ?? { done: 0, won: 0, profit: 0 };
     a.done++;
-    if (r.status === "weszlo") { a.won++; a.profit += r.odds - 1; } else a.profit -= 1;
+    if (r.status === "weszlo") a.won++;
+    a.profit += r.profit ?? (r.status === "weszlo" ? r.stake * (r.odds - 1) : -r.stake);
     by.set(r.set.kind, a);
   }
   return { coupons: by, typy: { done: legsDone, won: legsWon } };

@@ -1,7 +1,7 @@
 /**
- * Test historyczny kuponów: dla każdego dnia z części testowej ostatniego backtestu budujemy te same trzy kupony
- * (te same reguły co dziś: szansa ≥ 55%, kurs ≥ 1.40, jeden zakład na zawodnika, różne mecze, tylko rynki,
- * na których model wygrał z rynkiem), po kursach otwarcia DraftKings, i sprawdzamy, ile weszło.
+ * Test historyczny kuponów: dla każdego dnia z części testowej ostatniego backtestu budujemy kupony tymi samymi regułami
+ * co dziś (dodatnie EV, stawki w jednostkach, value w Petardzie, kupony dodatkowe; tylko rynki, na których model wygrał
+ * z rynkiem), po kursach otwarcia DraftKings, i liczymy wynik w jednostkach.
  */
 import { latestBacktest } from "./backtest";
 import { buildCouponSet, COUPON_TARGETS, type LegLike } from "./coupons";
@@ -37,11 +37,11 @@ export function couponHistory(): CouponHistory | null {
     const over = r.cal_prob! >= 0.5;
     const p = over ? r.cal_prob! : 1 - r.cal_prob!;
     const price = over ? r.open_price : r.open_under!;
-    if (p < 0.55 || price < 1.4 || p * price - 1 < -0.03 || r.actual === r.line) continue;
+    if (p < 0.4 || price < 1.4 || p * price - 1 < 0 || r.actual === r.line) continue;
     const leg: Leg = { id: `${r.game_id}|${r.subject_id}|${r.market}|${r.line}`, gameId: r.game_id, price, modelProb: p, win: over ? r.actual > r.line : r.actual < r.line };
     (byDay.get(r.day) ?? byDay.set(r.day, []).get(r.day)!).push(leg);
   }
-  const acc = new Map(COUPON_TARGETS.map((t) => [t.key, { coupons: 0, won: 0, odds: 0, prob: 0, profit: 0 }]));
+  const acc = new Map([...COUPON_TARGETS.map((t) => t.key), "extra"].map((k) => [k, { coupons: 0, won: 0, odds: 0, prob: 0, profit: 0, staked: 0 }]));
   let legsN = 0, legsWon = 0;
   for (const legs of byDay.values()) {
     // jeden zakład na zawodnika: najwyższa szansa
@@ -51,24 +51,27 @@ export function couponHistory(): CouponHistory | null {
       const cur = best.get(k);
       if (!cur || l.modelProb > cur.modelProb) best.set(k, l);
     }
-    const cands = [...best.values()].sort((a, b) => b.modelProb - a.modelProb).slice(0, 30);
-    for (const c of buildCouponSet(cands)) {
-      const a = acc.get(c.target.key)!;
+    const all = [...best.values()].map((l) => ({ ...l, book: "dk", subjectId: l.id.split("|")[1] }));
+    const cands = all.filter((l) => l.modelProb >= 0.52).sort((a, b) => b.modelProb - a.modelProb).slice(0, 30);
+    const valueCands = all.filter((l) => l.modelProb * l.price - 1 >= 0.04).sort((a, b) => b.modelProb * b.price - a.modelProb * a.price).slice(0, 30);
+    for (const c of buildCouponSet(cands, valueCands)) {
+      const a = acc.get(c.kind.startsWith("kupon-extra") ? "extra" : c.target.key)!;
       const won = c.legs.every((l) => l.win);
       a.coupons++;
       a.odds += c.odds;
       a.prob += c.prob;
       if (won) a.won++;
-      a.profit += won ? c.odds - 1 : -1;
+      a.profit += won ? c.stake * (c.odds - 1) : -c.stake;
+      a.staked += c.stake;
       legsN += c.legs.length;
       legsWon += c.legs.filter((l) => l.win).length;
     }
   }
   return {
     days: byDay.size,
-    byTarget: COUPON_TARGETS.map((t) => {
+    byTarget: [...COUPON_TARGETS.map((t) => ({ key: t.key, title: t.title })), { key: "extra", title: "Kupony dodatkowe" }].map((t) => {
       const a = acc.get(t.key)!;
-      return { key: t.key, title: t.title, coupons: a.coupons, won: a.won, avgOdds: a.coupons ? a.odds / a.coupons : 0, avgProb: a.coupons ? a.prob / a.coupons : 0, profit: a.profit, roi: a.coupons ? a.profit / a.coupons : 0 };
+      return { key: t.key, title: t.title, coupons: a.coupons, won: a.won, avgOdds: a.coupons ? a.odds / a.coupons : 0, avgProb: a.coupons ? a.prob / a.coupons : 0, profit: a.profit, roi: a.staked ? a.profit / a.staked : 0 };
     }),
     legs: { n: legsN, won: legsWon },
   };

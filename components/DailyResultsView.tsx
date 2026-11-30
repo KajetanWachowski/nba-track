@@ -58,12 +58,17 @@ export async function DailyResultsView({ current = [] }: { current?: BetEval[] }
           {anyLive ? "Mecze trwają — wyniki odświeżają się same co minutę." : "Wyniki z darmowych danych ESPN — odświeżanie nie zużywa limitu OddsPapi."}
         </span>
       </div>
-      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
         <Tile label="Typy dnia (pojedyncze)" value={sum.typy.done ? `${sum.typy.won}/${sum.typy.done}` : "—"} sub={sum.typy.done ? `${Math.round((100 * sum.typy.won) / sum.typy.done)}% trafionych` : "brak rozliczonych"} tone={sum.typy.done ? (sum.typy.won / sum.typy.done >= 0.55 ? "pos" : "neg") : undefined} />
         {SET_ORDER.filter((k) => k !== "typy").map((k) => {
           const a = sum.coupons.get(k);
-          return <Tile key={k} label={SET_TITLE[k]} value={a ? `${a.won}/${a.done}` : "—"} sub={a ? `${a.profit >= 0 ? "+" : ""}${a.profit.toFixed(1)} j. przy stawce 1` : "brak rozliczonych"} tone={a ? (a.profit >= 0 ? "pos" : "neg") : undefined} />;
+          if (!a && k.startsWith("kupon-extra")) return null;
+          return <Tile key={k} label={SET_TITLE[k]} value={a ? `${a.won}/${a.done}` : "—"} sub={a ? `${a.profit >= 0 ? "+" : ""}${a.profit.toFixed(1)} j.` : "brak rozliczonych"} tone={a ? (a.profit >= 0 ? "pos" : "neg") : undefined} />;
         })}
+        {(() => {
+          const all = [...sum.coupons.values()].reduce((x, a) => ({ done: x.done + a.done, won: x.won + a.won, profit: x.profit + a.profit }), { done: 0, won: 0, profit: 0 });
+          return <Tile label="Razem kupony" value={all.done ? `${all.profit >= 0 ? "+" : ""}${all.profit.toFixed(1)} j.` : "—"} sub={all.done ? `${all.won}/${all.done} wygranych` : "brak rozliczonych"} tone={all.done ? (all.profit >= 0 ? "pos" : "neg") : undefined} />;
+        })()}
       </section>
       {!results.length && <Notice tone="neutral">Archiwum jest puste. Typy i kupony zapisują się automatycznie przed meczami.</Notice>}
       {days.map((day) => (
@@ -95,12 +100,12 @@ function SetCard({ r, logo, current }: { r: SetResult; logo: (a: string) => stri
       <div className="flex items-start justify-between gap-2 p-4 pb-3">
         <div>
           <h4 className="font-black">{SET_TITLE[r.set.kind] ?? r.set.kind}</h4>
-          <div className="text-[11px] text-ink-3">{r.locked ? "zamrożony (mecze się zaczęły)" : "może się jeszcze zmienić do pierwszego meczu"}</div>
+          <div className="text-[11px] text-ink-3">{isCoupon ? `${r.legs[0]?.bet.book ?? ""} · stawka ${r.stake} j. · ` : ""}{r.locked ? "zamrożony (mecze się zaczęły)" : "może się jeszcze zmienić do pierwszego meczu"}</div>
         </div>
         {isCoupon && (
           <div className="text-right">
             <div className="num text-2xl font-black">{r.odds.toFixed(2)}</div>
-            <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${BADGE[r.status].cls}`}>{r.status === "weszlo" && r.legs.some((l) => l.gameState !== "post") ? "Wchodzi…" : BADGE[r.status].label}</span>
+            <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${BADGE[r.status].cls}`}>{r.status === "weszlo" && r.legs.some((l) => l.gameState !== "post") ? "Wchodzi…" : BADGE[r.status].label}{r.profit != null && r.profit !== 0 ? ` ${r.profit > 0 ? "+" : ""}${r.profit.toFixed(1)} j.` : ""}</span>
           </div>
         )}
       </div>
