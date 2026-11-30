@@ -5,6 +5,7 @@
  */
 import { latestBacktest } from "./backtest";
 import { buildCouponSet, COUPON_TARGETS, type LegLike } from "./coupons";
+import { netProfit } from "./books";
 import { getDb } from "./db";
 
 interface Row { game_id: string; day: string; subject_id: string; market: string; line: number; open_price: number; open_under: number | null; cal_prob: number | null; actual: number }
@@ -61,7 +62,7 @@ export function couponHistory(): CouponHistory | null {
       a.odds += c.odds;
       a.prob += c.prob;
       if (won) a.won++;
-      a.profit += won ? c.stake * (c.odds - 1) : -c.stake;
+      a.profit += netProfit(c.stake, c.odds, won, "superbet"); // po podatku 12%
       a.staked += c.stake;
       legsN += c.legs.length;
       legsWon += c.legs.filter((l) => l.win).length;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { netFactor } from "@/lib/books";
 import { DailyResultsView } from "@/components/DailyResultsView";
 import { Notice, PageHeader, SourceBar, TeamLogo } from "@/components/ui";
 import { couponHistory } from "@/lib/coupon-history";
@@ -155,8 +156,18 @@ function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | u
         ))}
       </ol>
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs">
-        <span className="text-ink-2">wejdzie z szansą <b className="text-ink">{pc(c.prob)}</b> · EV <b className={c.ev >= 0 ? "text-pos" : "text-neg"}>{c.ev >= 0 ? "+" : ""}{pc(c.ev, 1)}</b></span>
-        <span className="rounded-md bg-surface-2 px-2 py-1 font-black text-warn">stawka {c.stake} j. → wygrana {(c.stake * c.odds).toFixed(1)} j.</span>
+        {(() => {
+          // po podatku 12% od stawki (kursy nóg bez podatku); bukmacher „bez podatku” z ustawień — bez potrącenia
+          const raw = c.legs.reduce((x, l) => x * (l.priceRaw ?? l.price), 1);
+          const f = netFactor(c.legs[0]?.book ?? "");
+          const evNet = c.prob * raw * f - 1;
+          return (
+            <>
+              <span className="text-ink-2">wejdzie z szansą <b className="text-ink">{pc(c.prob)}</b> · EV po podatku <b className={evNet >= 0 ? "text-pos" : "text-neg"}>{evNet >= 0 ? "+" : ""}{pc(evNet, 1)}</b></span>
+              <span className="rounded-md bg-surface-2 px-2 py-1 font-black text-warn">stawka {c.stake} j. → zysk {(c.stake * (raw * f - 1)).toFixed(1)} j. po podatku</span>
+            </>
+          );
+        })()}
       </div>
       {!c.allPlayable && <p className="px-4 pb-3 text-[11px] text-warn">* kurs DraftKings tylko orientacyjnie — sprawdź kurs w Superbet przed zagraniem.</p>}
     </article>

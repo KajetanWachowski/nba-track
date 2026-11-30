@@ -3,6 +3,7 @@
  * Dane wyłącznie z darmowego ESPN (tablica wyników i protokół meczu) — nie zużywa limitu OddsPapi.
  */
 import { statOf } from "./assess";
+import { netProfit } from "./books";
 import { getDb } from "./db";
 import type { BetEval } from "./engine";
 import { listDailySets, SET_DISPLAY, type DailySet, type SetKind } from "./daily-picks";
@@ -133,9 +134,10 @@ export async function dailyResults(limitDays = 14): Promise<SetResult[]> {
       prob: active.reduce((a, l) => a * l.bet.modelProb, 1),
       locked: !!set.lockedAt || (set.legs.length > 0 && Math.min(...set.legs.map((l) => Date.parse(l.tipoff))) <= Date.now()),
       stake: set.stake,
+      // po podatku 12% (od stawki kuponu), z kursów bez podatku
       profit: set.kind === "typy" ? null
         : status === "nie-weszlo" ? -set.stake
-        : status === "weszlo" && legs.every((l) => l.gameState === "post" || l.status === "zwrot") ? set.stake * (active.reduce((a, l) => a * l.bet.price, 1) - 1)
+        : status === "weszlo" && legs.every((l) => l.gameState === "post" || l.status === "zwrot") ? netProfit(set.stake, active.reduce((a, l) => a * (l.bet.priceRaw ?? l.bet.price), 1), true, active[0]?.bet.book ?? "")
         : status === "zwrot" ? 0 : null,
     });
   }
@@ -145,12 +147,12 @@ export async function dailyResults(limitDays = 14): Promise<SetResult[]> {
 /** Podsumowanie skuteczności zamkniętych zestawów i pojedynczych typów dnia. */
 export function summarize(results: SetResult[]) {
   const by = new Map<SetKind, { done: number; won: number; profit: number }>();
-  let legsDone = 0, legsWon = 0;
+  let legsDone = 0, legsWon = 0, legsProfit = 0;
   for (const r of results) {
     if (r.set.kind === "typy") {
       for (const l of r.legs) {
-        if (l.status === "weszlo" && l.gameState === "post") { legsDone++; legsWon++; }
-        if (l.status === "nie-weszlo") legsDone++;
+        if (l.status === "weszlo" && l.gameState === "post") { legsDone++; legsWon++; legsProfit += netProfit(1, l.bet.priceRaw ?? l.bet.price, true, l.bet.book); }
+        if (l.status === "nie-weszlo") { legsDone++; legsProfit -= 1; }
       }
       continue;
     }
@@ -159,8 +161,8 @@ export function summarize(results: SetResult[]) {
     const a = by.get(r.set.kind) ?? { done: 0, won: 0, profit: 0 };
     a.done++;
     if (r.status === "weszlo") a.won++;
-    a.profit += r.profit ?? (r.status === "weszlo" ? r.stake * (r.odds - 1) : -r.stake);
+    a.profit += r.profit ?? netProfit(r.stake, r.legs.filter((l) => l.status !== "zwrot").reduce((x, l) => x * (l.bet.priceRaw ?? l.bet.price), 1), r.status === "weszlo", r.legs[0]?.bet.book ?? "");
     by.set(r.set.kind, a);
   }
-  return { coupons: by, typy: { done: legsDone, won: legsWon } };
+  return { coupons: by, typy: { done: legsDone, won: legsWon, profit: legsProfit } };
 }

@@ -49,3 +49,15 @@ export function effectivePrice(book: string, dec: number, tax = getTaxSettings()
   if (!tax.enabled || !isPolishBook(book) || tax.exempt.includes(book.toLowerCase())) return dec;
   return dec * (1 - tax.rate);
 }
+
+/**
+ * Wynik w jednostkach PO PODATKU (12% od stawki): wygrana = stawka × (kurs × 0,88 − 1), przegrana = −stawka.
+ * Liczone zawsze (niezależnie od przełącznika podatku) — chyba że bukmacher jest na liście „bez podatku” w ustawieniach.
+ * Kupon płaci podatek raz, od stawki całego kuponu: `rawOdds` to iloczyn kursów bez podatku.
+ */
+export function netFactor(book: string, tax = getTaxSettings()): number {
+  return tax.exempt.includes(book.toLowerCase()) ? 1 : 1 - tax.rate;
+}
+export function netProfit(stake: number, rawOdds: number, won: boolean, book: string, tax = getTaxSettings()): number {
+  return won ? stake * (rawOdds * netFactor(book, tax) - 1) : -stake;
+}

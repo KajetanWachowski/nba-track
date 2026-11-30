@@ -59,7 +59,7 @@ export async function DailyResultsView({ current = [] }: { current?: BetEval[] }
         </span>
       </div>
       <section className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
-        <Tile label="Typy dnia (pojedyncze)" value={sum.typy.done ? `${sum.typy.won}/${sum.typy.done}` : "—"} sub={sum.typy.done ? `${Math.round((100 * sum.typy.won) / sum.typy.done)}% trafionych` : "brak rozliczonych"} tone={sum.typy.done ? (sum.typy.won / sum.typy.done >= 0.55 ? "pos" : "neg") : undefined} />
+        <Tile label="Typy dnia (pojedyncze)" value={sum.typy.done ? `${sum.typy.won}/${sum.typy.done}` : "—"} sub={sum.typy.done ? `${Math.round((100 * sum.typy.won) / sum.typy.done)}% · ${sum.typy.profit >= 0 ? "+" : ""}${sum.typy.profit.toFixed(1)} j. po 1 j.` : "brak rozliczonych"} tone={sum.typy.done ? (sum.typy.won / sum.typy.done >= 0.55 ? "pos" : "neg") : undefined} />
         {SET_ORDER.filter((k) => k !== "typy").map((k) => {
           const a = sum.coupons.get(k);
           if (!a && k.startsWith("kupon-extra")) return null;
