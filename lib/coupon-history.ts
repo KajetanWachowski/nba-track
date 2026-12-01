@@ -40,7 +40,7 @@ export function couponHistory(fold: "test" | "train" = "test"): CouponHistory | 
     for (const over of [true, false]) {
       const p = over ? r.cal_prob! : 1 - r.cal_prob!;
       const price = over ? r.open_price : r.open_under!;
-      if (p < 0.5 || price < 1.4 || p * price - 1 < 0.03) continue;
+      if (p < 0.55 || price < 1.4 || p * price - 1 < 0.03) continue;
       const leg: Leg = { id: `${r.game_id}|${r.subject_id}|${r.market}|${r.line}|${over}`, gameId: r.game_id, price, modelProb: p, win: over ? r.actual > r.line : r.actual < r.line };
       (byDay.get(r.day) ?? byDay.set(r.day, []).get(r.day)!).push(leg);
     }
@@ -53,7 +53,7 @@ export function couponHistory(fold: "test" | "train" = "test"): CouponHistory | 
     for (const l of legs) {
       const k = l.id.split("|").slice(0, 2).join("|");
       const cur = best.get(k);
-      if (!cur || l.modelProb > cur.modelProb) best.set(k, l);
+      if (!cur || l.modelProb * l.price > cur.modelProb * cur.price) best.set(k, l); // jak dziś: największa przewaga (EV)
     }
     const cands = [...best.values()].map((l) => ({ ...l, book: "dk", subjectId: l.id.split("|")[1] })).sort((a, b) => b.modelProb - a.modelProb).slice(0, 30);
     for (const c of buildCouponSet(cands)) {

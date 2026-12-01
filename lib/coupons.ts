@@ -4,6 +4,9 @@
  * Wnioski z backtestu (34 dni, kursy otwarcia DraftKings, nogi z różnych meczów; szczegóły w README/docs):
  *  - Podatek 12% zjada przewagę singli; na kuponie płaci się go raz, a przewaga nóg się mnoży — dlatego 2–3 nogi.
  *  - Każda noga musi mieć przewagę nad kursem (EV ≥ 3% wg skalibrowanego modelu), na rynku sprawdzonym w backteście.
+ *  - Z kilku zakładów na tego samego zawodnika bierzemy ten z NAJWIĘKSZĄ PRZEWAGĄ nad kursem (EV), nie z najwyższą
+ *    szansą: szansa po kalibracji opiera się głównie na kursie, więc „najwyższa szansa” = po prostu najniższy kurs.
+ *    W backteście: +53,8 j. zamiast +30,3 j. (lepiej w obu okresach); wybór wg historii trafień był niestabilny.
  *  - Kombinację wybieramy wg NAJWYŻSZEJ ŁĄCZNEJ SZANSY spośród nóg z przewagą (wybór „wg wzrostu kapitału”
  *    brał dłuższe kursy i w teście przegrywał).
  *  - Kupony 4-nogowe za 7–16 (Petarda) przez 34 dni: 2 trafienia na 33, ok. −17 j. — usunięte.
@@ -66,10 +69,10 @@ const rawPrice = (b: BetEval) => b.priceRaw ?? b.price;
 
 /**
  * Kandydaci na nogi: zakłady zawodników z przewagą nad kursem (EV ≥ 3%), bez ryzyk krytycznych, bez zmiany roli przeciw
- * zakładowi, tylko na rynkach sprawdzonych w backteście. Jeden zakład na zawodnika (najwyższa szansa).
+ * zakładowi, tylko na rynkach sprawdzonych w backteście. Jeden zakład na zawodnika — z największą przewagą (EV).
  */
 export function couponCandidates(bets: BetEval[], opts: { onlyPlayable?: boolean; minProb?: number; minOdds?: number; minEv?: number; proven?: (market: string) => boolean } = {}): BetEval[] {
-  const minProb = opts.minProb ?? 0.5;
+  const minProb = opts.minProb ?? 0.55; // jak próg nóg w kuponach — wybór na zawodnika tylko spośród nóg, które mogą wejść
   const minOdds = opts.minOdds ?? 1.4;
   const minEv = opts.minEv ?? 0.03;
   const byKey = new Map<string, BetEval>();
@@ -82,7 +85,7 @@ export function couponCandidates(bets: BetEval[], opts: { onlyPlayable?: boolean
     if (b.modelProb < minProb || price < minOdds || b.modelProb * price - 1 < minEv) continue;
     if (opts.onlyPlayable && !b.playable) continue;
     const cur = byKey.get(b.subjectId);
-    if (!cur || b.modelProb > cur.modelProb) byKey.set(b.subjectId, b);
+    if (!cur || b.modelProb * price > cur.modelProb * rawPrice(cur)) byKey.set(b.subjectId, b);
   }
   // nogi do kuponów liczymy na kursie bez podatku (podatek — raz, od stawki)
   return [...byKey.values()].map((b) => ({ ...b, price: rawPrice(b) })).sort((a, b) => b.modelProb - a.modelProb).slice(0, 30);

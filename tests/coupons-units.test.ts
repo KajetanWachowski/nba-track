@@ -24,6 +24,16 @@ describe("kupony dnia — nowy system", () => {
     const c = buildCoupon([leg("hi1", "g1", 1.62, 0.66), leg("hi2", "g2", 1.6, 0.66), leg("lo1", "g3", 1.95, 0.55), leg("lo2", "g4", 1.9, 0.56)], T("pewniaczek"))!;
     expect(c.legs.map((l) => l.id).sort()).toEqual(["hi1", "hi2"]);
   });
+  it("z kilku zakładów na zawodnika bierze ten z największą przewagą, nie z najniższym kursem", async () => {
+    const { couponCandidates } = await import("@/lib/coupons");
+    const bet = (id: string, market: string, price: number, p: number) => ({
+      id, gameId: "g1", subjectId: "s1", kind: "player", market, price, priceRaw: price, modelProb: p, playable: true, book: "Superbet",
+      assessment: { category: "obserwuj", risks: [], stats: null, rankScore: 1 },
+    }) as never;
+    // Zb+As: kurs 1.70, szansa 63% → EV 7,1%; PRA: kurs 1.80, szansa 61% → EV 9,8%
+    const c = couponCandidates([bet("ra", "ra", 1.7, 0.63), bet("pra", "pra", 1.8, 0.61)]);
+    expect(c.map((x) => x.id)).toEqual(["pra"]);
+  });
   it("jeden bukmacher i różne mecze w kuponie", () => {
     const c = buildCoupon([leg("a", "g1", 1.8, 0.62, "Superbet"), leg("b", "g2", 1.8, 0.62, "Betclic"), leg("c", "g3", 1.8, 0.6, "Superbet"), leg("d", "g1", 1.9, 0.6, "Superbet")], T("pewniaczek"))!;
     expect(new Set(c.legs.map((l) => l.book)).size).toBe(1);
