@@ -46,7 +46,7 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
       <div className="mb-5 max-w-3xl space-y-2 text-sm text-ink-2">
         <p>
           Cel: <b>jak najwięcej jednostek na plusie po podatku 12%</b>. Każdy kupon to <b>dublet</b> — 2 typy z różnych meczów u jednego bukmachera,
-          kurs 2,5–3,6. Do kuponu trafia tylko typ, który ma <b>przewagę nad kursem</b> (według modelu kurs jest wyższy, niż powinien) i szansę ≥ 55%.
+          kurs co najmniej 2,5 (bez górnej granicy). Do kuponu trafia tylko typ, który ma <b>przewagę nad kursem</b> (według modelu kurs jest wyższy, niż powinien) i szansę ≥ 55%.
           Z takich typów wybieramy pary o najwyższej łącznej szansie: 🛡️ Pewniaczek <b>3 j.</b>, 🎯 Celny dublet <b>2 j.</b>, 💎 Perełka <b>1 j.</b>
         </p>
         <p className="text-ink-3">

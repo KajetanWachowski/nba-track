@@ -1,7 +1,7 @@
 # NBA EDGE — kupony i analiza NBA
 
 Aplikacja, która codziennie analizuje mecze NBA i proponuje **typy dnia** oraz **kupony-dublety** z typów, które mają
-przewagę nad kursem (🛡️ Pewniaczek 3 j., 🎯 Celny dublet 2 j., 💎 Perełka 1 j.; kurs 2,5–3,6). Do każdego typu pokazuje pełną analizę z wykresami:
+przewagę nad kursem (🛡️ Pewniaczek 3 j., 🎯 Celny dublet 2 j., 💎 Perełka 1 j.; kurs od 2,5). Do każdego typu pokazuje pełną analizę z wykresami:
 formę zawodnika, minuty, rywala, kontuzje i to, jak typ wypadał w przeszłości. Wyniki kuponów widać
 na żywo w trakcie meczów.
 

@@ -10,7 +10,7 @@
  *  - Trójki (3,5–7) były niestabilne (−6,5 j. łącznie); najlepiej i w obu okresach na plusie wypadły same dublety:
  *    3 dublety 3/2/1 j. → +30,3 j. (dni testowe +18,9 j., wcześniejsze +11,4 j.).
  *
- *      Pewniaczek      2 nogi (szansa ≥ 55%, EV ≥ 3%)  kurs 2,5–3,6   stawka 3 j.
+ *      Pewniaczek      2 nogi (szansa ≥ 55%, EV ≥ 3%)  kurs od 2,5    stawka 3 j.
  *      Celny dublet    jak wyżej, z kolejnych nóg               stawka 2 j.
  *      Perełka         jak wyżej, z kolejnych nóg               stawka 1 j.
  *  Gdy nie ma wystarczająco nóg z przewagą, kuponu nie ma (nie gramy na siłę).
@@ -36,9 +36,9 @@ export interface CouponTarget {
 }
 
 export const COUPON_TARGETS: CouponTarget[] = [
-  { key: "pewniaczek", title: "Pewniaczek", min: 2.5, max: 3.6, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 3, blurb: "2 najpewniejsze typy z przewagą · kurs 2,5–3,6" },
-  { key: "dublet", title: "Celny dublet", min: 2.5, max: 3.6, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 2, blurb: "kolejne 2 typy z przewagą · kurs 2,5–3,6" },
-  { key: "perelka", title: "Perełka", min: 2.5, max: 3.6, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 1, blurb: "trzecia para z przewagą · mniejsza stawka" },
+  { key: "pewniaczek", title: "Pewniaczek", min: 2.5, max: Infinity, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 3, blurb: "2 najpewniejsze typy z przewagą · kurs od 2,5" },
+  { key: "dublet", title: "Celny dublet", min: 2.5, max: Infinity, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 2, blurb: "kolejne 2 typy z przewagą · kurs od 2,5" },
+  { key: "perelka", title: "Perełka", min: 2.5, max: Infinity, minLegs: 2, maxLegs: 2, minLegPrice: 1.4, minLegP: 0.55, minLegEv: 0.03, baseStake: 1, blurb: "trzecia para z przewagą · mniejsza stawka" },
 ];
 
 /** Stawka kuponu w jednostkach (stała dla rodzaju — szacunki szans są zbyt niepewne na zmienne stawki). */

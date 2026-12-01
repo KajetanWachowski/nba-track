@@ -9,11 +9,11 @@ describe("kupony dnia — nowy system", () => {
     expect(COUPON_TARGETS.some((t) => t.key === "petarda")).toBe(false);
     for (const t of COUPON_TARGETS) expect(t.min).toBeGreaterThanOrEqual(2.5);
   });
-  it("Pewniaczek: 2 nogi, kurs 2,5–3,6, każda noga z przewagą (EV ≥ 3%) i szansą ≥ 55%", () => {
+  it("Pewniaczek: 2 nogi, kurs od 2,5 (bez górnej granicy), każda noga z przewagą (EV ≥ 3%) i szansą ≥ 55%", () => {
     const c = buildCoupon([leg("a", "g1", 1.8, 0.6), leg("b", "g2", 1.75, 0.62), leg("c", "g3", 1.7, 0.56)], T("pewniaczek"))!;
     expect(c.legs).toHaveLength(2);
     expect(c.odds).toBeGreaterThanOrEqual(2.5);
-    expect(c.odds).toBeLessThanOrEqual(3.6);
+    expect(Number.isFinite(T("pewniaczek").max)).toBe(false);
     for (const l of c.legs) expect(l.modelProb * l.price - 1).toBeGreaterThanOrEqual(0.03);
   });
   it("nogi bez przewagi nad kursem nie wchodzą (lepiej brak kuponu niż kupon na siłę)", () => {
