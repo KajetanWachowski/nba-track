@@ -5,6 +5,7 @@ import { Notice, PageHeader, SourceBar, TeamLogo } from "@/components/ui";
 import { couponHistory } from "@/lib/coupon-history";
 import { pickTopBets } from "@/lib/daily-picks";
 import { buildDailyCoupons, couponCandidates, type Coupon } from "@/lib/coupons";
+import { provenMarkets } from "@/lib/proven";
 import { dayLabel, tipTime } from "@/lib/format";
 import { loadSlate } from "@/lib/page-data";
 import { getTeams } from "@/lib/store";
@@ -15,18 +16,20 @@ const pc = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
 const SHORT: Record<string, { label: string; cls: string }> = {
   najlepsze: { label: "najlepszy", cls: "text-pos" }, dobre: { label: "dobry", cls: "text-pos" }, obserwuj: { label: "obserwuj", cls: "text-warn" }, odrzucone: { label: "odrzucony", cls: "text-neg" },
 };
-const TONE = { pewniaczek: "border-pos", zloty: "border-warn", petarda: "border-neg", extra: "border-accent" } as Record<string, string>;
-const BADGE = { pewniaczek: "bg-pos-soft text-pos", zloty: "bg-warn-soft text-warn", petarda: "bg-neg-soft text-neg", extra: "bg-surface-2 text-accent" } as Record<string, string>;
-const ICON = { pewniaczek: "🛡️", zloty: "🥇", petarda: "🧨", extra: "➕" } as Record<string, string>;
+const TONE = { pewniaczek: "border-pos", dublet: "border-warn", perelka: "border-accent" } as Record<string, string>;
+const BADGE = { pewniaczek: "bg-pos-soft text-pos", dublet: "bg-warn-soft text-warn", perelka: "bg-surface-2 text-accent" } as Record<string, string>;
+const ICON = { pewniaczek: "🛡️", dublet: "🎯", perelka: "💎" } as Record<string, string>;
 
 export default async function CouponsPage({ searchParams }: { searchParams: Promise<{ zrodlo?: string }> }) {
   const sp = await searchParams;
   const { a, error } = await loadSlate();
   if (!a) return <Notice tone="neg">Nie udało się wczytać meczów: {error}</Notice>;
-  const plCands = couponCandidates(a.bets, { onlyPlayable: true });
+  const proven = provenMarkets();
+  const plCands = couponCandidates(a.bets, { onlyPlayable: true, proven });
   const wantPl = sp.zrodlo !== "wszystkie" && plCands.length >= 2;
-  const coupons = buildDailyCoupons(a.bets, wantPl);
-  const hist = couponHistory();
+  const coupons = buildDailyCoupons(a.bets, wantPl, proven);
+  const hist = couponHistory("test");
+  const histOld = couponHistory("train");
   const typy = pickTopBets(a.bets.filter((b) => !wantPl || b.playable));
   const teams = [...getTeams().values()];
   const logo = (abbr: string) => teams.find((t) => t.abbr === abbr)?.logo;
@@ -40,11 +43,17 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
         <a href="#kupony" className="rounded-lg border border-line px-3 py-1.5 font-semibold text-ink-2 hover:text-ink">Kupony dnia</a>
         <a href="#wyniki" className="rounded-lg border border-line px-3 py-1.5 font-semibold text-ink-2 hover:text-ink">Wyniki</a>
       </div>
-      <p className="mb-5 max-w-3xl text-sm text-ink-2">
-        Cel: jak najwięcej jednostek na plusie. Kupon powstaje tylko wtedy, gdy według modelu ma <b>dodatnie EV</b> — przy słabej ofercie kuponu nie ma
-        (lepiej nie grać na siłę). Nogi są z <b>różnych meczów i u jednego bukmachera</b>. Stawka rośnie z przewagą: Pewniaczek (kurs od 3) ok. 5 j.,
-        Złoty środek ok. 3 j., Petarda z value ok. 1,5 j.; przy bardzo dobrej ofercie dochodzą kupony dodatkowe. Po rozpoczęciu meczu kupon jest zamrożony.
-      </p>
+      <div className="mb-5 max-w-3xl space-y-2 text-sm text-ink-2">
+        <p>
+          Cel: <b>jak najwięcej jednostek na plusie po podatku 12%</b>. Każdy kupon to <b>dublet</b> — 2 typy z różnych meczów u jednego bukmachera,
+          kurs 2,5–3,6. Do kuponu trafia tylko typ, który ma <b>przewagę nad kursem</b> (według modelu kurs jest wyższy, niż powinien) i szansę ≥ 55%.
+          Z takich typów wybieramy pary o najwyższej łącznej szansie: 🛡️ Pewniaczek <b>3 j.</b>, 🎯 Celny dublet <b>2 j.</b>, 💎 Perełka <b>1 j.</b>
+        </p>
+        <p className="text-ink-3">
+          Dlaczego dublety: podatek 12% od stawki zjada przewagę na singlach, a na kuponie płaci się go raz, podczas gdy przewaga dwóch typów się mnoży.
+          Dłuższe kupony (3–4 typy, kursy 7–16) w testach przegrywały. Gdy dziś nie ma dość typów z przewagą — kuponu nie ma (nie gramy na siłę).
+        </p>
+      </div>
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
         <Link href="/kupony" className={`rounded-lg border border-line px-3 py-1.5 font-semibold ${wantPl ? "bg-surface-2 text-ink" : "text-ink-3"}`}>Tylko polscy bukmacherzy</Link>
         <Link href="/kupony?zrodlo=wszystkie" className={`rounded-lg border border-line px-3 py-1.5 font-semibold ${!wantPl ? "bg-surface-2 text-ink" : "text-ink-3"}`}>Także kursy orientacyjne (USA)</Link>
@@ -78,7 +87,7 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
 
       <h2 id="kupony" className="mb-3 scroll-mt-4 text-lg font-black">Kupony dnia</h2>
       {coupons.length === 0 ? (
-        <Notice tone="neutral">Dziś model nie znalazł kombinacji z dodatnim EV z różnych meczów u jednego bukmachera. To też jest odpowiedź — lepiej nie grać na siłę.</Notice>
+        <Notice tone="neutral">Dziś model nie znalazł dość typów z przewagą nad kursem (z różnych meczów, u jednego bukmachera), żeby złożyć dublet. To też jest odpowiedź — lepiej nie grać na siłę.</Notice>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
           {coupons.map((c) => <CouponCard key={c.kind} c={c} logo={logo} />)}
@@ -94,30 +103,38 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
         <details className="mt-8 rounded-2xl border border-line bg-surface p-4">
           <summary className="cursor-pointer text-base font-black">Jak takie kupony wypadały w teście na starszych meczach?</summary>
           <p className="mt-1 text-xs text-ink-3">
-            Test na {hist.days} dniach z części testowej backtestu (dni, na których model nie był dopasowywany), po kursach otwarcia DraftKings, tymi samymi regułami.
-            Stawki w jednostkach jak dziś (Pewniaczek ~5 j., Złoty ~3 j., Petarda ~1,5 j.). Nogi: {hist.legs.won}/{hist.legs.n} trafionych ({hist.legs.n ? pc(hist.legs.won / hist.legs.n, 1) : "—"}).
+            Te same reguły co dziś, po kursach otwarcia DraftKings, stawki 3/2/1 j., wynik po podatku 12%. „Dni testowe” to dni, na których model nie był
+            dopasowywany — to najuczciwsza miara. Na wcześniejszych dniach kalibracja była dopasowana do tych samych meczów, więc wynik może być zawyżony.
           </p>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
-              <thead className="text-left text-xs text-ink-3">
-                <tr><th className="py-1.5">Kupon</th><th>Kupony</th><th>Weszło</th><th>Śr. kurs</th><th>Obiecana szansa</th><th>Faktycznie</th><th>Wynik</th></tr>
-              </thead>
-              <tbody className="num">
-                {hist.byTarget.map((t) => (
-                  <tr key={t.key} className="border-t border-line">
-                    <td className="py-2 font-semibold">{t.title}</td>
-                    <td>{t.coupons}</td>
-                    <td>{t.won}</td>
-                    <td>{t.avgOdds ? t.avgOdds.toFixed(2) : "—"}</td>
-                    <td>{t.coupons ? pc(t.avgProb, 1) : "—"}</td>
-                    <td>{t.coupons ? pc(t.won / t.coupons, 1) : "—"}</td>
-                    <td className={t.profit >= 0 ? "font-bold text-pos" : "font-bold text-neg"}>{t.coupons ? `${t.profit >= 0 ? "+" : ""}${t.profit.toFixed(1)} j. (${t.roi >= 0 ? "+" : ""}${pc(t.roi, 0)})` : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-xs text-ink-3">Mała próba — kilka trafień w jedną lub drugą stronę wyraźnie zmienia wynik. Traktuj to jako orientację, nie dowód.</p>
+          {[["Dni testowe", hist], ["Wcześniejsze dni", histOld]].map(([label, h]) => {
+            const hh = h as typeof hist;
+            if (!hh) return null;
+            const tot = hh.byTarget.reduce((a, t) => a + t.profit, 0);
+            return (
+              <div key={label as string} className="mt-3 overflow-x-auto">
+                <div className="mb-1 text-sm font-bold">{label as string}: {hh.days} dni · razem <span className={tot >= 0 ? "text-pos" : "text-neg"}>{tot >= 0 ? "+" : ""}{tot.toFixed(1)} j.</span> · nogi {hh.legs.won}/{hh.legs.n} ({hh.legs.n ? pc(hh.legs.won / hh.legs.n, 1) : "—"})</div>
+                <table className="w-full min-w-[520px] text-sm">
+                  <thead className="text-left text-xs text-ink-3">
+                    <tr><th className="py-1.5">Kupon</th><th>Kupony</th><th>Weszło</th><th>Śr. kurs</th><th>Model zakładał</th><th>Faktycznie</th><th>Wynik</th></tr>
+                  </thead>
+                  <tbody className="num">
+                    {hh.byTarget.map((t) => (
+                      <tr key={t.key} className="border-t border-line">
+                        <td className="py-2 font-semibold">{t.title}</td>
+                        <td>{t.coupons}</td>
+                        <td>{t.won}</td>
+                        <td>{t.avgOdds ? t.avgOdds.toFixed(2) : "—"}</td>
+                        <td>{t.coupons ? pc(t.avgProb, 1) : "—"}</td>
+                        <td>{t.coupons ? pc(t.won / t.coupons, 1) : "—"}</td>
+                        <td className={t.profit >= 0 ? "font-bold text-pos" : "font-bold text-neg"}>{t.coupons ? `${t.profit >= 0 ? "+" : ""}${t.profit.toFixed(1)} j. (${t.roi >= 0 ? "+" : ""}${pc(t.roi, 0)})` : "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+          <p className="mt-2 text-xs text-ink-3">Mała próba — kilka trafień w jedną lub drugą stronę wyraźnie zmienia wynik. Traktuj to jako orientację, nie gwarancję.</p>
         </details>
       )}
     </>
@@ -125,14 +142,13 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
 }
 
 function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | undefined }) {
-  const extra = c.kind.startsWith("kupon-extra");
-  const key = extra ? "extra" : c.target.key;
+  const key = c.target.key;
   return (
     <article className={`overflow-hidden rounded-2xl border-2 bg-surface ${TONE[key] ?? "border-line"}`}>
       <div className="flex items-start justify-between gap-2 p-4 pb-3">
         <div>
-          <span className={`whitespace-nowrap rounded-md px-2 py-1 text-sm font-black ${BADGE[key] ?? ""}`}>{ICON[key] ?? ""} {extra ? `Kupon dodatkowy (${c.target.title})` : c.target.title}</span>
-          <div className="mt-1.5 text-xs text-ink-3">{extra ? "dodatkowa okazja z dobrej oferty" : c.target.blurb} · {c.legs[0]?.book}</div>
+          <span className={`whitespace-nowrap rounded-md px-2 py-1 text-sm font-black ${BADGE[key] ?? ""}`}>{ICON[key] ?? ""} {c.target.title}</span>
+          <div className="mt-1.5 text-xs text-ink-3">{c.target.blurb} · {c.legs[0]?.book}</div>
         </div>
         <div className="text-right">
           <div className="num text-3xl font-black">{c.odds.toFixed(2)}</div>
@@ -160,11 +176,10 @@ function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | u
           // po podatku 12% od stawki (kursy nóg bez podatku); bukmacher „bez podatku” z ustawień — bez potrącenia
           const raw = c.legs.reduce((x, l) => x * (l.priceRaw ?? l.price), 1);
           const f = netFactor(c.legs[0]?.book ?? "");
-          const evNet = c.prob * raw * f - 1;
           return (
             <>
-              <span className="text-ink-2">wejdzie z szansą <b className="text-ink">{pc(c.prob)}</b> · EV po podatku <b className={evNet >= 0 ? "text-pos" : "text-neg"}>{evNet >= 0 ? "+" : ""}{pc(evNet, 1)}</b></span>
-              <span className="rounded-md bg-surface-2 px-2 py-1 font-black text-warn">stawka {c.stake} j. → zysk {(c.stake * (raw * f - 1)).toFixed(1)} j. po podatku</span>
+              <span className="text-ink-2">oba typy z przewagą nad kursem</span>
+              <span className="rounded-md bg-surface-2 px-2 py-1 font-black text-warn">stawka {c.stake} j. → wygrana +{(c.stake * (raw * f - 1)).toFixed(1)} j. po podatku</span>
             </>
           );
         })()}

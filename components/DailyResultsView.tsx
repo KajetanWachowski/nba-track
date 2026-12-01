@@ -66,6 +66,13 @@ export async function DailyResultsView({ current = [] }: { current?: BetEval[] }
           return <Tile key={k} label={SET_TITLE[k]} value={a ? `${a.won}/${a.done}` : "—"} sub={a ? `${a.profit >= 0 ? "+" : ""}${a.profit.toFixed(1)} j.` : "brak rozliczonych"} tone={a ? (a.profit >= 0 ? "pos" : "neg") : undefined} />;
         })}
         {(() => {
+          // kupony wycofane (Petarda, Złoty środek, dodatkowe…) — ich wynik zostaje w bilansie
+          const old = [...sum.coupons.entries()].filter(([k]) => !SET_ORDER.includes(k as never));
+          if (!old.length) return null;
+          const t = old.reduce((x, [, a]) => ({ done: x.done + a.done, won: x.won + a.won, profit: x.profit + a.profit }), { done: 0, won: 0, profit: 0 });
+          return <Tile label={`Wycofane (${old.map(([k]) => SET_TITLE[k] ?? k).join(", ")})`} value={`${t.won}/${t.done}`} sub={`${t.profit >= 0 ? "+" : ""}${t.profit.toFixed(1)} j.`} tone={t.profit >= 0 ? "pos" : "neg"} />;
+        })()}
+        {(() => {
           const all = [...sum.coupons.values()].reduce((x, a) => ({ done: x.done + a.done, won: x.won + a.won, profit: x.profit + a.profit }), { done: 0, won: 0, profit: 0 });
           return <Tile label="Razem kupony" value={all.done ? `${all.profit >= 0 ? "+" : ""}${all.profit.toFixed(1)} j.` : "—"} sub={all.done ? `${all.won}/${all.done} wygranych` : "brak rozliczonych"} tone={all.done ? (all.profit >= 0 ? "pos" : "neg") : undefined} />;
         })()}

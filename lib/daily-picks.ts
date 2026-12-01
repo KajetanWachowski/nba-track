@@ -3,7 +3,8 @@
  * Zestaw może się aktualizować (nowe kursy, linie) aż do rozpoczęcia pierwszego meczu z tego zestawu —
  * wtedy zostaje zamrożony i już się nie zmienia. Wyniki liczone są później z protokołów ESPN (na żywo i po meczu).
  */
-import { buildDailyCoupons, COUPON_TARGETS, couponCandidates, couponStake } from "./coupons";
+import { buildDailyCoupons, couponCandidates } from "./coupons";
+import { provenMarkets } from "./proven";
 import { getDb } from "./db";
 import type { BetEval } from "./engine";
 
@@ -11,6 +12,9 @@ export type SetKind = "typy" | `kupon-${string}`;
 export const SET_TITLE: Record<string, string> = {
   typy: "Typy dnia",
   "kupon-pewniaczek": "Pewniaczek",
+  "kupon-dublet": "Celny dublet",
+  "kupon-perelka": "Perełka",
+  // wycofane rodzaje (zostają w archiwum)
   "kupon-zloty": "Złoty środek",
   "kupon-petarda": "Petarda (value)",
   "kupon-extra1": "Kupon dodatkowy",
@@ -21,9 +25,9 @@ export const SET_TITLE: Record<string, string> = {
   "kupon-odwazny": "Kupon odważny (~10)",
 };
 /** zestawy zapisywane od teraz */
-export const SET_ORDER: SetKind[] = ["typy", "kupon-pewniaczek", "kupon-zloty", "kupon-petarda", "kupon-extra1", "kupon-extra2"];
-/** kolejność wyświetlania (także starsze rodzaje) */
-export const SET_DISPLAY: string[] = [...SET_ORDER, "kupon-bezpieczny", "kupon-sredni", "kupon-odwazny"];
+export const SET_ORDER: SetKind[] = ["typy", "kupon-pewniaczek", "kupon-dublet", "kupon-perelka"];
+/** kolejność wyświetlania (także wycofane rodzaje w archiwum) */
+export const SET_DISPLAY: string[] = [...SET_ORDER, "kupon-zloty", "kupon-petarda", "kupon-extra1", "kupon-extra2", "kupon-bezpieczny", "kupon-sredni", "kupon-odwazny"];
 
 export interface DailySet {
   day: string;
@@ -62,12 +66,19 @@ export function pickTopBets(bets: BetEval[], n = 5): BetEval[] {
   return out;
 }
 
-/** Stawka bazowa rodzaju zestawu; starsze rodzaje jak ich obecne odpowiedniki (bezpieczny → Pewniaczek, średni → Złoty, odważny → Petarda). */
+/**
+ * Stawka STARSZYCH zestawów zapisanych bez stawki (sprzed 30.11): liczona dawną regułą (bazowa × Kelly ÷ 5%,
+ * 0,5–1,5 × bazowej; Pewniaczek 5, Złoty 3, Petarda 1,5) — żeby bilans archiwum się nie zmieniał.
+ */
 export function baseStakeOf(kind: string): number {
   const alias: Record<string, string> = { "kupon-bezpieczny": "pewniaczek", "kupon-sredni": "zloty", "kupon-odwazny": "petarda" };
   const key = alias[kind] ?? kind.replace("kupon-", "");
-  const t = COUPON_TARGETS.find((x) => x.key === key);
-  return t ? t.baseStake : /extra/.test(kind) ? 0.6 * 3 : 1;
+  return ({ pewniaczek: 5, zloty: 3, petarda: 1.5 } as Record<string, number>)[key] ?? (/extra/.test(kind) ? 0.6 * 3 : 1);
+}
+export function legacyCouponStake(prob: number, odds: number, base: number): number {
+  const kelly = Math.max(0, (prob * odds - 1) / (odds - 1));
+  const mult = Math.min(1.5, Math.max(0.5, kelly / 0.05));
+  return Math.max(0.5, Math.round(base * mult * 2) / 2);
 }
 
 /** Lżejsza kopia zakładu do archiwum (bez listy alternatywnych linii). */
@@ -77,8 +88,9 @@ const firstTip = (legs: BetEval[]) => Math.min(...legs.map((l) => Date.parse(l.t
 export function recordDailyPicks(day: string, bets: BetEval[], now = Date.now()) {
   ensureTable();
   const db = getDb();
-  const wantPl = couponCandidates(bets, { onlyPlayable: true }).length >= 2;
-  const coupons = buildDailyCoupons(bets, wantPl);
+  const proven = provenMarkets();
+  const wantPl = couponCandidates(bets, { onlyPlayable: true, proven }).length >= 2;
+  const coupons = buildDailyCoupons(bets, wantPl, proven);
   const fresh: Partial<Record<SetKind, BetEval[]>> = { typy: pickTopBets(bets) };
   const stakes: Partial<Record<SetKind, number>> = {};
   for (const c of coupons) {
@@ -91,6 +103,8 @@ export function recordDailyPicks(day: string, bets: BetEval[], now = Date.now())
   const up = db.prepare(`INSERT INTO daily_sets(day, kind, created_at, updated_at, locked_at, legs, stake) VALUES(?,?,?,?,NULL,?,?)
     ON CONFLICT(day, kind) DO UPDATE SET updated_at = excluded.updated_at, legs = excluded.legs, stake = excluded.stake`);
   const del = db.prepare("DELETE FROM daily_sets WHERE day = ? AND kind = ? AND locked_at IS NULL");
+  // wycofane rodzaje (np. Petarda), jeszcze niezamrożone — usuwamy, żeby nie wisiały w dzisiejszych kuponach
+  db.prepare(`DELETE FROM daily_sets WHERE day = ? AND locked_at IS NULL AND kind NOT IN (${SET_ORDER.map(() => "?").join(",")})`).run(day, ...SET_ORDER);
   for (const kind of SET_ORDER) {
     const cur = get.get(day, kind) as { locked_at: number | null; legs: string } | undefined;
     if (cur?.locked_at) continue;
@@ -120,7 +134,7 @@ export function listDailySets(limitDays = 14): DailySet[] {
   return rows.map((r) => {
     const legs = JSON.parse(r.legs) as BetEval[];
     // starsze zestawy (bez zapisanej stawki): stawka liczona tak jak dziś — bazowa typu × przewaga z chwili zapisu kuponu
-    const stake = r.stake ?? (r.kind === "typy" ? 1 : couponStake(legs.reduce((a, l) => a * l.modelProb, 1), legs.reduce((a, l) => a * (l.priceRaw ?? l.price), 1), baseStakeOf(r.kind)));
+    const stake = r.stake ?? (r.kind === "typy" ? 1 : legacyCouponStake(legs.reduce((a, l) => a * l.modelProb, 1), legs.reduce((a, l) => a * (l.priceRaw ?? l.price), 1), baseStakeOf(r.kind)));
     return { day: r.day, kind: r.kind, createdAt: r.created_at, updatedAt: r.updated_at, lockedAt: r.locked_at, legs, stake };
   });
 }
