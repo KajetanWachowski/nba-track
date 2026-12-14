@@ -212,7 +212,10 @@ Wskazówki:
   (np. „32 / 35.5 · 3. kwarta”) i rozliczenie: ✓ weszło, ✗ nie weszło, zwrot (zawodnik nie zagrał).
 - **Pełna analiza z wykresami** — przycisk przy każdym typie: forma, minuty, rywal, kontuzje, rozkład wyników, „Dlaczego ten typ?”.
 - **Historia typu ▶** — gotowe grafiki 1080×1920 (na stories) do pobrania jako PNG.
-- Najlepiej sprawdzić typy **ok. 30 minut przed meczem** — wtedy znane są składy i kontuzje.
+- **Kupony stawiaj od razu, gdy się pojawią** (po „Pobierz kursy”). W testach ponad połowa typów miała do meczu przesuniętą
+  linię — prawie zawsze na niekorzyść — dlatego typy czasem znikają, a kupon się przebudowuje. Kupony postawione wcześnie dały
+  ok. 3× więcej jednostek niż te same postawione tuż przed meczem. Po postawieniu kliknij **„Postawiłem”** — kupon się zablokuje,
+  a wyniki policzą dokładnie Twoje kursy. Przed meczem zerknij tylko na ostrzeżenia „Zmiana od zapisania” (np. zawodnik OUT = zwrot).
 - Aplikacja co godzinę sama pobiera wyniki rozegranych meczów — nic nie musisz robić.
 
 ---

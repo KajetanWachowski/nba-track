@@ -124,11 +124,13 @@ export function buildCoupon<L extends LegLike>(cands: L[], target: CouponTarget,
 }
 
 /** Kupony dnia (bez powtórek nóg); dla każdego rodzaju wybieramy bukmachera, u którego kupon ma najwyższą szansę. */
-export function buildCouponsFrom<L extends LegLike>(cands: L[]): Omit<Coupon<L>, "allPlayable">[] {
-  const used = new Set<string>();
+export function buildCouponsFrom<L extends LegLike>(cands: L[], opts: { skipKinds?: Set<string>; used?: Set<string> } = {}): Omit<Coupon<L>, "allPlayable">[] {
+  // nogi i rodzaje już zablokowanych („postawionych”) kuponów nie są używane ponownie
+  const used = new Set<string>(opts.used ?? []);
   const out: Omit<Coupon<L>, "allPlayable">[] = [];
   const books = [...new Set(cands.map((l) => l.book ?? ""))];
   for (const t of COUPON_TARGETS) {
+    if (opts.skipKinds?.has(`kupon-${t.key}`)) continue;
     let best: Omit<Coupon<L>, "allPlayable" | "kind"> | null = null;
     for (const bk of books) {
       const c = buildCoupon(cands.filter((l) => (l.book ?? "") === bk), t, used);
@@ -142,8 +144,9 @@ export function buildCouponsFrom<L extends LegLike>(cands: L[]): Omit<Coupon<L>,
 }
 
 /** Kupony dnia z wycenionych zakładów. */
-export function buildDailyCoupons(bets: BetEval[], onlyPlayable: boolean, proven?: (market: string) => boolean): Coupon[] {
-  return buildCouponsFrom(couponCandidates(bets, { onlyPlayable, proven })).map((c) => ({ ...c, allPlayable: c.legs.every((l) => l.playable) }));
+export function buildDailyCoupons(bets: BetEval[], onlyPlayable: boolean, proven?: (market: string) => boolean, locked?: { kinds: Set<string>; legIds: Set<string>; subjects: Set<string> }): Coupon[] {
+  const cands = couponCandidates(bets, { onlyPlayable, proven }).filter((b) => !locked?.subjects.has(b.subjectId));
+  return buildCouponsFrom(cands, { skipKinds: locked?.kinds, used: locked?.legIds }).map((c) => ({ ...c, allPlayable: c.legs.every((l) => l.playable) }));
 }
 
 /** To samo z prostych nóg (test historyczny). */

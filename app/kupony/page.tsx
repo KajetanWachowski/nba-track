@@ -3,8 +3,9 @@ import { netFactor } from "@/lib/books";
 import { DailyResultsView } from "@/components/DailyResultsView";
 import { Notice, PageHeader, SourceBar, TeamLogo } from "@/components/ui";
 import { couponHistory } from "@/lib/coupon-history";
-import { pickTopBets } from "@/lib/daily-picks";
-import { buildDailyCoupons, couponCandidates, type Coupon } from "@/lib/coupons";
+import { lockedInfo, pickTopBets } from "@/lib/daily-picks";
+import { buildDailyCoupons, COUPON_TARGETS, couponCandidates, type Coupon } from "@/lib/coupons";
+import { ActionButton } from "@/components/ActionButton";
 import { provenMarkets } from "@/lib/proven";
 import { dayLabel, tipTime } from "@/lib/format";
 import { loadSlate } from "@/lib/page-data";
@@ -27,7 +28,17 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
   const proven = provenMarkets();
   const plCands = couponCandidates(a.bets, { onlyPlayable: true, proven });
   const wantPl = sp.zrodlo !== "wszystkie" && plCands.length >= 2;
-  const coupons = buildDailyCoupons(a.bets, wantPl, proven);
+  // kupony zablokowane („Postawiłem” albo zamrożone po starcie meczu) pokazujemy w zapisanej postaci
+  const locked = lockedInfo(a.day);
+  const lockedCoupons: (Coupon & { lockedAt: number })[] = locked.sets.flatMap((st) => {
+    const t = COUPON_TARGETS.find((x) => `kupon-${x.key}` === st.kind);
+    if (!t) return [];
+    const odds = st.legs.reduce((x, l) => x * (l.priceRaw ?? l.price), 1);
+    const prob = st.legs.reduce((x, l) => x * l.modelProb, 1);
+    return [{ target: t, kind: st.kind, legs: st.legs, odds, prob, ev: prob * odds - 1, stake: st.stake, allPlayable: st.legs.every((l) => l.playable), lockedAt: st.lockedAt! }];
+  });
+  const order = (k: string) => COUPON_TARGETS.findIndex((t) => `kupon-${t.key}` === k);
+  const coupons: (Coupon & { lockedAt?: number })[] = [...lockedCoupons, ...buildDailyCoupons(a.bets, wantPl, proven, locked)].sort((x, y) => order(x.kind) - order(y.kind));
   const hist = couponHistory("test");
   const histOld = couponHistory("train");
   const typy = pickTopBets(a.bets.filter((b) => !wantPl || b.playable));
@@ -85,7 +96,13 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
         ) : <Notice tone="neutral">Dziś brak typów spełniających kryteria.</Notice>}
       </section>
 
-      <h2 id="kupony" className="mb-3 scroll-mt-4 text-lg font-black">Kupony dnia</h2>
+      <h2 id="kupony" className="mb-2 scroll-mt-4 text-lg font-black">Kupony dnia</h2>
+      <div className="mb-4 max-w-3xl rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm text-ink">
+        <b>Kiedy stawiać: od razu, gdy kupon się pojawi.</b> W testach ponad połowa typów z kuponów miała do meczu przesuniętą linię
+        — prawie zawsze na naszą niekorzyść (rynek „dogania” nasze typy). Dlatego typy czasem znikają, a kupon się przebudowuje.
+        Te same kupony postawione rano dały ok. <b>3× więcej jednostek</b> niż postawione tuż przed meczem.
+        Po postawieniu kliknij <b>„Postawiłem”</b> — kupon się zablokuje i wyniki policzą dokładnie Twoje kursy.
+      </div>
       {coupons.length === 0 ? (
         <Notice tone="neutral">Dziś model nie znalazł dość typów z przewagą nad kursem (z różnych meczów, u jednego bukmachera), żeby złożyć dublet. To też jest odpowiedź — lepiej nie grać na siłę.</Notice>
       ) : (
@@ -141,7 +158,7 @@ export default async function CouponsPage({ searchParams }: { searchParams: Prom
   );
 }
 
-function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | undefined }) {
+function CouponCard({ c, logo }: { c: Coupon & { lockedAt?: number }; logo: (abbr: string) => string | undefined }) {
   const key = c.target.key;
   return (
     <article className={`overflow-hidden rounded-2xl border-2 bg-surface ${TONE[key] ?? "border-line"}`}>
@@ -183,6 +200,15 @@ function CouponCard({ c, logo }: { c: Coupon; logo: (abbr: string) => string | u
             </>
           );
         })()}
+      </div>
+      <div className="px-4 pb-3">
+        {c.lockedAt ? (
+          <span className="inline-block rounded-md bg-pos-soft px-2 py-1 text-xs font-bold text-pos">
+            ✓ Zablokowany {new Date(c.lockedAt).toLocaleTimeString("pl-PL", { timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit" })} — nie będzie się już zmieniał
+          </span>
+        ) : (
+          <ActionButton endpoint="/api/coupon-lock" body={{ kind: c.kind, legIds: c.legs.map((l) => l.id) }} label="✓ Postawiłem — zablokuj kupon" />
+        )}
       </div>
       {!c.allPlayable && <p className="px-4 pb-3 text-[11px] text-warn">* kurs DraftKings tylko orientacyjnie — sprawdź kurs w Superbet przed zagraniem.</p>}
     </article>

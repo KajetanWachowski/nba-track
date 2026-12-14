@@ -90,7 +90,7 @@ export function recordDailyPicks(day: string, bets: BetEval[], now = Date.now())
   const db = getDb();
   const proven = provenMarkets();
   const wantPl = couponCandidates(bets, { onlyPlayable: true, proven }).length >= 2;
-  const coupons = buildDailyCoupons(bets, wantPl, proven);
+  const coupons = buildDailyCoupons(bets, wantPl, proven, lockedInfo(day));
   const fresh: Partial<Record<SetKind, BetEval[]>> = { typy: pickTopBets(bets) };
   const stakes: Partial<Record<SetKind, number>> = {};
   for (const c of coupons) {
@@ -148,4 +148,31 @@ export function findArchivedBet(id: string): { bet: BetEval; savedAt: number } |
     if (b) return { bet: b, savedAt: r.updated_at };
   }
   return null;
+}
+
+/**
+ * „Postawiłem” — zapisuje kupon dokładnie w tej postaci (nogi, kursy, stawka) i blokuje go: dalsze zmiany oferty
+ * (przesunięte linie, nowe kursy) już go nie przebudują, a wyniki liczą to, co faktycznie zagrano.
+ */
+export function lockDailySet(day: string, kind: SetKind, legs: BetEval[], stake: number, now = Date.now()) {
+  ensureTable();
+  getDb()
+    .prepare(`INSERT INTO daily_sets(day, kind, created_at, updated_at, locked_at, legs, stake) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(day, kind) DO UPDATE SET updated_at = excluded.updated_at, locked_at = excluded.locked_at, legs = excluded.legs, stake = excluded.stake`)
+    .run(day, kind, now, now, now, JSON.stringify(legs.map(slim)), stake);
+}
+
+/**
+ * Zablokowane kupony dnia — ręcznie („Postawiłem”) albo automatycznie po starcie pierwszego meczu: ich rodzaje, nogi
+ * i zawodnicy nie są już używani przy budowaniu pozostałych kuponów.
+ */
+export function lockedInfo(day: string): { kinds: Set<string>; legIds: Set<string>; subjects: Set<string>; sets: DailySet[] } {
+  ensureTable();
+  const sets = listDailySets(3).filter((x) => x.day === day && x.lockedAt && x.kind !== "typy");
+  return {
+    kinds: new Set(sets.map((x) => x.kind)),
+    legIds: new Set(sets.flatMap((x) => x.legs.map((l) => l.id))),
+    subjects: new Set(sets.flatMap((x) => x.legs.map((l) => l.subjectId))),
+    sets,
+  };
 }

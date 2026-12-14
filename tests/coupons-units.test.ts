@@ -34,6 +34,14 @@ describe("kupony dnia — nowy system", () => {
     const c = couponCandidates([bet("ra", "ra", 1.7, 0.63), bet("pra", "pra", 1.8, 0.61)]);
     expect(c.map((x) => x.id)).toEqual(["pra"]);
   });
+  it("zablokowany („Postawiłem”) kupon: jego rodzaj i nogi nie są używane przy budowaniu pozostałych", async () => {
+    const { buildCouponsFrom } = await import("@/lib/coupons");
+    const legs = Array.from({ length: 10 }, (_, i) => leg(`l${i}`, `g${i}`, 1.7 + (i % 3) * 0.08, 0.6 + (i % 2) * 0.02));
+    const set = buildCouponsFrom(legs, { skipKinds: new Set(["kupon-pewniaczek"]), used: new Set(["l1", "l3"]) });
+    expect(set.map((c) => c.kind)).not.toContain("kupon-pewniaczek");
+    expect(set.flatMap((c) => c.legs.map((l) => l.id))).not.toEqual(expect.arrayContaining(["l1"]));
+    expect(set.flatMap((c) => c.legs.map((l) => l.id))).not.toEqual(expect.arrayContaining(["l3"]));
+  });
   it("jeden bukmacher i różne mecze w kuponie", () => {
     const c = buildCoupon([leg("a", "g1", 1.8, 0.62, "Superbet"), leg("b", "g2", 1.8, 0.62, "Betclic"), leg("c", "g3", 1.8, 0.6, "Superbet"), leg("d", "g1", 1.9, 0.6, "Superbet")], T("pewniaczek"))!;
     expect(new Set(c.legs.map((l) => l.book)).size).toBe(1);
